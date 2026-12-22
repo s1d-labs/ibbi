@@ -1,7 +1,7 @@
 name: check
 
 # Verifies this family on every push: parsing tests on saved pages (pytest), then scrape-check, which runs setup_family.py and the
-# crawl task against a local stand-in for scrape-hub, the same way the pool runner does, on 2 real queue items (and a rerun).
+# crawl task against a local stand-in for scrape-hub, the same way the pool runner does, on real queue items (and a rerun).
 # Nothing reaches the real hub. Run it by hand too: Actions -> check -> Run workflow.
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -25,8 +25,12 @@ jobs:
           python3 -c "import json; [print(c) for c in json.load(open('scrape.json')).get('setup', [])]" | grep -v "requirements.txt" | while IFS= read -r cmd; do bash -c "$cmd"; done
       - name: Parsing tests
         run: python -m pytest tests -q
-      - name: scrape-check (local stand-in hub, 2 real items)
-        run: scrape-check --items 2
+      - name: scrape-check (local stand-in hub, 2 real announcement pages)
+        run: scrape-check --project ibbi-announcements --items 2
+      # a debtors item is ~151 requests (the list page and 3 tabs per debtor), so it runs only when started by hand
+      - name: scrape-check (local stand-in hub, 1 real debtors page)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: scrape-check --project ibbi-debtors --items 1 --no-rerun --timeout 1800
       - uses: actions/upload-artifact@v6
         if: ${{ always() }}
         with:
